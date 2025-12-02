@@ -1,0 +1,393 @@
+import React, { useEffect, useState } from 'react';
+ 
+// SudokuReveal.jsx
+
+// Single-file React component (Tailwind CSS assumed available)
+
+// - generates a Sudoku
+
+// - allows user input
+
+// - checks solution
+
+// - reveals a link when solved correctly
+ 
+export default function SudokuReveal({ hiddenLink = 'https://example.com/secret' }) {
+
+  const [puzzle, setPuzzle] = useState([]); // 9x9 numbers (0 = empty)
+
+  const [initial, setInitial] = useState([]); // immutable starting cells
+
+  const [selected, setSelected] = useState([0, 0]);
+
+  const [message, setMessage] = useState('');
+
+  const [revealed, setRevealed] = useState(false);
+ 
+  useEffect(() => {
+
+    const { puzzle: p, initial: i } = generatePuzzle(40); // remove 40 cells by default
+
+    setPuzzle(p);
+
+    setInitial(i);
+
+  }, []);
+ 
+  function deepCopyGrid(g) {
+
+    return g.map((r) => r.slice());
+
+  }
+ 
+  // Backtracking solver/generator
+
+  function solve(grid) {
+
+    const findEmpty = (g) => {
+
+      for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (g[r][c] === 0) return [r, c];
+
+      return null;
+
+    };
+ 
+    const valid = (g, r, c, val) => {
+
+      for (let x = 0; x < 9; x++) if (g[r][x] === val) return false;
+
+      for (let y = 0; y < 9; y++) if (g[y][c] === val) return false;
+
+      const br = Math.floor(r / 3) * 3;
+
+      const bc = Math.floor(c / 3) * 3;
+
+      for (let rr = br; rr < br + 3; rr++) for (let cc = bc; cc < bc + 3; cc++) if (g[rr][cc] === val) return false;
+
+      return true;
+
+    };
+ 
+    const g = deepCopyGrid(grid);
+ 
+    function backtrack() {
+
+      const pos = findEmpty(g);
+
+      if (!pos) return true;
+
+      const [r, c] = pos;
+
+      const nums = [1,2,3,4,5,6,7,8,9];
+
+      // shuffle
+
+      for (let i = nums.length - 1; i > 0; i--) {
+
+        const j = Math.floor(Math.random() * (i + 1));
+
+        [nums[i], nums[j]] = [nums[j], nums[i]];
+
+      }
+
+      for (const n of nums) {
+
+        if (valid(g, r, c, n)) {
+
+          g[r][c] = n;
+
+          if (backtrack()) return true;
+
+          g[r][c] = 0;
+
+        }
+
+      }
+
+      return false;
+
+    }
+ 
+    if (backtrack()) return g;
+
+    return null;
+
+  }
+ 
+  function generatePuzzle(removeCount = 40) {
+
+    // create a solved grid
+
+    const empty = Array.from({ length: 9 }, () => Array(9).fill(0));
+
+    const solved = solve(empty);
+
+    if (!solved) throw new Error('Could not generate sudoku');
+ 
+    // remove numbers
+
+    const puzzle = deepCopyGrid(solved);
+
+    let removed = 0;
+
+    // naive removal (doesn't check for uniqueness but is simpler)
+
+    while (removed < removeCount) {
+
+      const r = Math.floor(Math.random() * 9);
+
+      const c = Math.floor(Math.random() * 9);
+
+      if (puzzle[r][c] !== 0) {
+
+        puzzle[r][c] = 0;
+
+        removed++;
+
+      }
+
+    }
+ 
+    const initial = puzzle.map((row) => row.map((v) => (v === 0 ? 0 : v)));
+
+    return { puzzle, initial };
+
+  }
+ 
+  function handleInput(r, c, val) {
+
+    if (initial[r][c] !== 0) return; // don't change givens
+
+    const n = parseInt(val, 10);
+
+    if (isNaN(n) || n < 1 || n > 9) return;
+
+    const newGrid = deepCopyGrid(puzzle);
+
+    newGrid[r][c] = n;
+
+    setPuzzle(newGrid);
+
+  }
+ 
+  function clearCell(r, c) {
+
+    if (initial[r][c] !== 0) return;
+
+    const newGrid = deepCopyGrid(puzzle);
+
+    newGrid[r][c] = 0;
+
+    setPuzzle(newGrid);
+
+  }
+ 
+  function checkSolution() {
+
+    // check filled
+
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (puzzle[r][c] === 0) {
+
+      setMessage('Das Sudoku ist noch nicht vollständig ausgefüllt.');
+
+      return false;
+
+    }
+ 
+    // check rows, cols, boxes
+
+    const isValidGroup = (arr) => {
+
+      const s = new Set(arr);
+
+      return arr.length === 9 && s.size === 9 && [...s].every((v) => v >= 1 && v <= 9);
+
+    };
+ 
+    for (let r = 0; r < 9; r++) {
+
+      if (!isValidGroup(puzzle[r])) {
+
+        setMessage('Fehler in einer Zeile.');
+
+        return false;
+
+      }
+
+    }
+
+    for (let c = 0; c < 9; c++) {
+
+      const col = [];
+
+      for (let r = 0; r < 9; r++) col.push(puzzle[r][c]);
+
+      if (!isValidGroup(col)) {
+
+        setMessage('Fehler in einer Spalte.');
+
+        return false;
+
+      }
+
+    }
+
+    for (let br = 0; br < 3; br++) for (let bc = 0; bc < 3; bc++) {
+
+      const box = [];
+
+      for (let r = br * 3; r < br * 3 + 3; r++) for (let c = bc * 3; c < bc * 3 + 3; c++) box.push(puzzle[r][c]);
+
+      if (!isValidGroup(box)) {
+
+        setMessage('Fehler in einem 3x3-Block.');
+
+        return false;
+
+      }
+
+    }
+ 
+    setMessage('Richtig! Der Link wird freigegeben.');
+
+    setRevealed(true);
+
+    return true;
+
+  }
+ 
+  function revealSolution() {
+
+    // fill with a solved grid (for user help)
+
+    const empty = Array.from({ length: 9 }, () => Array(9).fill(0));
+
+    const solved = solve(empty);
+
+    if (solved) setPuzzle(solved);
+
+  }
+ 
+  function restart() {
+
+    const { puzzle: p, initial: i } = generatePuzzle(40);
+
+    setPuzzle(p);
+
+    setInitial(i);
+
+    setMessage('');
+
+    setRevealed(false);
+
+  }
+ 
+  // small helper to format cell classes
+
+  function cellClasses(r, c) {
+
+    const base = 'aspect-square flex items-center justify-center text-lg border border-gray-500';
+
+    const given = initial[r] && initial[r][c] !== 0;
+ 
+    // Thick borders every 3 cells
+
+    const thickTop = r % 3 === 0 ? 'border-t-4 border-gray-700' : '';
+
+    const thickLeft = c % 3 === 0 ? 'border-l-4 border-gray-700' : '';
+
+    const thickRight = c === 8 ? 'border-r-4 border-gray-700' : '';
+
+    const thickBottom = r === 8 ? 'border-b-4 border-gray-700' : '';
+ 
+    return `${base} ${given ? 'font-semibold bg-gray-100' : 'bg-white'} ${selected[0]===r && selected[1]===c ? 'bg-yellow-100' : ''} ${thickTop} ${thickLeft} ${thickRight} ${thickBottom}`;
+
+  }
+ 
+  if (!puzzle || puzzle.length === 0) return <div>Generiere Sudoku…</div>;
+ 
+  return (
+<div className="p-6 max-w-3xl mx-auto">
+<h1 className="text-2xl font-bold mb-4">Sudoku — löse es, um den Link zu erhalten</h1>
+ 
+      <div className="bg-white p-4 rounded-lg shadow-md">
+<div className="grid grid-cols-9 gap-0">
+
+          {puzzle.map((row, r) =>
+
+            row.map((val, c) => (
+<div
+
+                key={`${r}-${c}`}
+
+                className={cellClasses(r, c)}
+
+                onClick={() => setSelected([r, c])}
+>
+
+                {initial[r][c] !== 0 ? (
+<span>{initial[r][c]}</span>
+
+                ) : (
+<input
+
+                    className="w-full h-full text-center outline-none"
+
+                    value={val === 0 ? '' : val}
+
+                    onChange={(e) => {
+
+                      const v = e.target.value.replace(/[^1-9]/g, '').slice(0, 1);
+
+                      if (v === '') clearCell(r, c);
+
+                      else handleInput(r, c, v);
+
+                    }}
+
+                    onKeyDown={(e) => {
+
+                      if (e.key === 'Backspace' || e.key === 'Delete') {
+
+                        clearCell(r, c);
+
+                      }
+
+                    }}
+
+                  />
+
+                )}
+</div>
+
+            ))
+
+          )}
+</div>
+ 
+        <div className="mt-4 flex gap-3">
+<button className="px-4 py-2 rounded bg-blue-600 text-white shadow" onClick={checkSolution}>Prüfen</button>
+<button className="px-4 py-2 rounded bg-gray-200" onClick={() => revealSolution()}>Lösung zeigen</button>
+<button className="px-4 py-2 rounded bg-green-500 text-white" onClick={restart}>Neues Sudoku</button>
+</div>
+ 
+        {message && <p className="mt-3 text-sm">{message}</p>}
+ 
+        {revealed && (
+<div className="mt-4 p-3 border rounded bg-yellow-50">
+<p className="mb-2 font-medium">Herzlichen Glückwunsch — hier ist der Link:</p>
+<a href={hiddenLink} className="text-blue-700 underline break-all">{hiddenLink}</a>
+</div>
+
+        )}
+ 
+        <p className="mt-3 text-xs text-gray-500">Hinweis: Diese Demo erzeugt Sudokus zufällig und prüft nur auf gültige Lösung. Sie stellt nicht sicher, dass es nur eine eindeutige Lösung gibt.</p>
+</div>
+ 
+    </div>
+
+  );
+
+}
+
+ 
